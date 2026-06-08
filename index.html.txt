@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dynamic Blogging Hub</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+        body { background-color: #f8fafc; color: #334155; padding: 2rem 1rem; }
+        .max-width-container { max-width: 800px; margin: 0 auto; }
+        .app-card { background: white; padding: 2rem; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); margin-bottom: 2rem; }
+        .hidden { display: none !important; }
+        h2 { color: #0f172a; margin-bottom: 1.5rem; }
+        input, textarea { width: 100%; padding: 0.75rem; margin-bottom: 1rem; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 1rem; }
+        textarea { height: 120px; resize: vertical; }
+        button { padding: 0.75rem 1.5rem; background: #0f172a; color: white; border: none; border-radius: 6px; font-weight: 600; cursor: pointer; transition: opacity 0.2s; }
+        button:hover { opacity: 0.9; }
+        .logout-btn { background: #64748b; float: right; padding: 0.5rem 1rem; font-size: 0.85rem; }
+        
+        /* Post Styling */
+        .post-item { border-left: 4px solid #3b82f6; padding-left: 1rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid #f1f5f9; }
+        .post-title { font-size: 1.5rem; color: #1e293b; font-weight: 700; margin-bottom: 0.5rem; }
+        .post-author { font-size: 0.85rem; color: #64748b; margin-bottom: 0.75rem; }
+        .post-body { font-size: 1.05rem; line-height: 1.6; color: #334155; margin-bottom: 1rem; }
+        .delete-post-btn { background: #ef4444; padding: 0.4rem 0.8rem; font-size: 0.85rem; margin-bottom: 1rem; }
+        
+        /* Comments section */
+        .comments-section { background: #f8fafc; padding: 1rem; border-radius: 8px; margin-top: 1rem; }
+        .comment-item { font-size: 0.9rem; padding: 0.5rem 0; border-bottom: 1px dashed #e2e8f0; }
+        .comment-user { font-weight: bold; color: #1e293b; }
+        .comment-input-group { display: flex; gap: 10px; margin-top: 0.75rem; }
+        .comment-input-group input { margin-bottom: 0; padding: 0.5rem; }
+        .comment-input-group button { padding: 0.5rem 1rem; font-size: 0.9rem; background: #3b82f6; }
+    </style>
+</head>
+<body>
+<div class="max-width-container">
+
+    <div id="authCard" class="app-card" style="max-width: 450px; margin: 4rem auto;">
+        <h2 style="text-align: center; margin-bottom: 0.5rem;">Join the Blog Hub</h2>
+        <p style="text-align: center; color: #64748b; margin-bottom: 1.5rem;">Register or log in to interact</p>
+        <input type="text" id="usernameInput" placeholder="Choose a Username">
+        <input type="password" id="passwordInput" placeholder="Password">
+        <button style="width: 100%;" onclick="authenticateUser()">Sign In / Register</button>
+    </div>
+
+    <div id="blogDashboard" class="hidden">
+        <div style="overflow: auto; margin-bottom: 2rem;">
+            <button class="logout-btn" onclick="logOut()">Log Out</button>
+            <h3>Welcome to the Feed, <span id="userGreeting" style="color: #3b82f6;"></span>!</h3>
+        </div>
+
+        <div class="app-card">
+            <h2>Create a New Blog Post</h2>
+            <input type="text" id="postTitleInput" placeholder="Enter an engaging title...">
+            <textarea id="postContentInput" placeholder="Write your thoughts here..."></textarea>
+            <button onclick="publishPost()">Publish Story</button>
+        </div>
+
+        <div class="app-card">
+            <h2>Community Articles</h2>
+            <div id="blogFeedContainer"></div>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    let loggedInUser = null;
+
+    function authenticateUser() {
+        const user = document.getElementById('usernameInput').value.trim();
+        const pass = document.getElementById('passwordInput').value.trim();
+        if (!user || !pass) return alert("Please fill in both fields.");
+        
+        loggedInUser = user;
+        document.getElementById('userGreeting').innerText = user;
+        document.getElementById('authCard').className = "hidden";
+        document.getElementById('blogDashboard').className = "";
+        fetchBlogFeed();
+    }
+
+    function logOut() {
+        loggedInUser = null;
+        document.getElementById('usernameInput').value = '';
+        document.getElementById('passwordInput').value = '';
+        document.getElementById('authCard').className = "app-card";
+        document.getElementById('blogDashboard').className = "hidden";
+    }
+
+    // REST API call: READ all posts
+    async function fetchBlogFeed() {
+        const response = await fetch('/api/posts');
+        const posts = await response.json();
+        const feedContainer = document.getElementById('blogFeedContainer');
+        feedContainer.innerHTML = '';
+
+        if(posts.length === 0) {
+            feedContainer.innerHTML = '<p style="color: #64748b;">No articles written yet. Be the first!</p>';
+            return;
+        }
+
+        posts.forEach(post => {
+            const postDiv = document.createElement('div');
+            postDiv.className = 'post-item';
+            
+            // Generate Comments HTML string
+            let commentsHtml = '';
+            post.comments.forEach(c => {
+                commentsHtml += `
+                    <div class="comment-item">
+                        <span class="comment-user">${c.user}:</span> ${c.text}
+                    </div>
+                `;
+            });
+
+            postDiv.innerHTML = `
+                <div class="post-title">${post.title}</div>
+                <div class="post-author">Published by <b>${post.author}</b></div>
+                <div class="post-body">${post.body}</div>
+                <button class="delete-post-btn" onclick="removePost(${post.id})">Delete Post</button>
+                
+                <div class="comments-section">
+                    <h4>Discussion (${post.comments.length})</h4>
+                    <div style="margin-top: 0.5rem;">${commentsHtml}</div>
+                    <div class="comment-input-group">
+                        <input type="text" id="comment-for-${post.id}" placeholder="Write a comment...">
+                        <button onclick="submitComment(${post.id})">Post</button>
+                    </div>
+                </div>
+            `;
+            feedContainer.appendChild(postDiv);
+        });
+    }
+
+    // REST API call: CREATE a post
+    async function publishPost() {
+        const title = document.getElementById('postTitleInput').value.trim();
+        const body = document.getElementById('postContentInput').value.trim();
+        if (!title || !body) return alert("Title and Content cannot be empty!");
+
+        await fetch('/api/posts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ title, body, author: loggedInUser })
+        });
+
+        document.getElementById('postTitleInput').value = '';
+        document.getElementById('postContentInput').value = '';
+        fetchBlogFeed();
+    }
+
+    // REST API call: DELETE a post
+    async function removePost(id) {
+        await fetch(`/api/posts/${id}`, { method: 'DELETE' });
+        fetchBlogFeed();
+    }
+
+    // REST API call: CREATE a comment
+    async function submitComment(postId) {
+        const commentInput = document.getElementById(`comment-for-${postId}`);
+        const text = commentInput.value.trim();
+        if (!text) return;
+
+        await fetch(`/api/posts/${postId}/comments`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ user: loggedInUser, text })
+        });
+
+        commentInput.value = '';
+        fetchBlogFeed();
+    }
+</script>
+</body>
+</html>
